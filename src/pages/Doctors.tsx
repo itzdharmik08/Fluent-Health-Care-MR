@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { useDoctors } from '../hooks/useDoctors';
+import { useAuth } from '../hooks/useAuth';
+import { useCatalogPdf } from '../hooks/useCatalogPdf';
 import { DoctorCard } from '../components/doctors/DoctorCard';
 import { DoctorFormModal } from '../components/doctors/DoctorFormModal';
+import { CatalogPdfManagerBox } from '../components/catalog/CatalogPdfManagerBox';
+import { SendCatalogModal, SendCatalogModalMode } from '../components/catalog/SendCatalogModal';
 import { Doctor, DoctorMedicineRate } from '../types/doctor';
-import { Plus, Search, UserCheck, Tag, X } from 'lucide-react';
+import { Plus, Search, UserCheck, Tag, X, CheckCircle2 } from 'lucide-react';
 import { formatINR } from '../lib/formatters';
 
 export const Doctors: React.FC = () => {
@@ -16,6 +20,8 @@ export const Doctors: React.FC = () => {
     deleteDoctor,
     getDoctorRates,
   } = useDoctors();
+  const { profile } = useAuth();
+  const { hasCatalog, sendToDoctor } = useCatalogPdf();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingDoctor, setEditingDoctor] = useState<Doctor | null>(null);
@@ -24,6 +30,18 @@ export const Doctors: React.FC = () => {
   const [ratesDoctor, setRatesDoctor] = useState<Doctor | null>(null);
   const [ratesList, setRatesList] = useState<DoctorMedicineRate[]>([]);
   const [isLoadingRates, setIsLoadingRates] = useState(false);
+
+  // Catalog PDF Modal & Toast state
+  const [catalogModalOpen, setCatalogModalOpen] = useState(false);
+  const [catalogModalMode, setCatalogModalMode] = useState<SendCatalogModalMode>('upload_first');
+  const [catalogTargetDoctor, setCatalogTargetDoctor] = useState<Doctor | null>(null);
+  const [catalogDesktopUrl, setCatalogDesktopUrl] = useState<string | undefined>(undefined);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4500);
+  };
 
   const handleOpenAdd = () => {
     setEditingDoctor(null);
@@ -56,8 +74,46 @@ export const Doctors: React.FC = () => {
     }
   };
 
+  const handleSendCatalog = async (doctor: Doctor) => {
+    const res = await sendToDoctor(doctor, profile?.company_name);
+
+    if (res.status === 'no_catalog') {
+      setCatalogTargetDoctor(doctor);
+      setCatalogModalMode('upload_first');
+      setCatalogDesktopUrl(undefined);
+      setCatalogModalOpen(true);
+      return;
+    }
+
+    if (res.status === 'needs_desktop_attach') {
+      setCatalogTargetDoctor(doctor);
+      setCatalogModalMode('desktop_attach');
+      setCatalogDesktopUrl(res.whatsappUrl);
+      setCatalogModalOpen(true);
+      return;
+    }
+
+    if (res.status === 'shared_file' || res.status === 'opened_whatsapp_link') {
+      showToast(res.message);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* Toast Notification Banner */}
+      {toastMessage && (
+        <div className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-50 flex items-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-2xl border border-slate-700 animate-in slide-in-from-bottom-5 max-w-sm">
+          <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          <span className="flex-1">{toastMessage}</span>
+          <button
+            onClick={() => setToastMessage(null)}
+            className="ml-1 rounded-md p-0.5 text-slate-400 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -75,6 +131,9 @@ export const Doctors: React.FC = () => {
           <span>Add New Doctor</span>
         </button>
       </div>
+
+      {/* Catalog PDF One-Time Uploader Box */}
+      <CatalogPdfManagerBox />
 
       {/* Search Input Bar */}
       <div className="relative max-w-md">
@@ -121,6 +180,8 @@ export const Doctors: React.FC = () => {
               onEdit={handleOpenEdit}
               onDelete={deleteDoctor}
               onManageRates={handleManageRates}
+              onSendCatalog={handleSendCatalog}
+              hasCatalog={hasCatalog}
             />
           ))}
         </div>
@@ -135,6 +196,18 @@ export const Doctors: React.FC = () => {
           onSubmit={handleFormSubmit}
         />
       )}
+
+      {/* Send Catalog Modal (Upload Once / Desktop Attach Helper) */}
+      <SendCatalogModal
+        isOpen={catalogModalOpen}
+        mode={catalogModalMode}
+        targetDoctor={catalogTargetDoctor}
+        doctors={doctors}
+        companyName={profile?.company_name}
+        whatsappUrl={catalogDesktopUrl}
+        onClose={() => setCatalogModalOpen(false)}
+        onNotify={showToast}
+      />
 
       {/* Doctor Rates Matrix Modal */}
       {ratesDoctor && (

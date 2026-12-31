@@ -51,18 +51,24 @@ export const authService = {
   },
 
   /**
-   * Update profile information
+   * Update profile information (explicit allowlist prevents mass assignment)
    */
   async updateProfile(profileData: Partial<UserProfile>): Promise<UserProfile | null> {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('User not authenticated');
 
+    const safeUpdate: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+    if (profileData.full_name !== undefined) safeUpdate.full_name = profileData.full_name;
+    if (profileData.company_name !== undefined) safeUpdate.company_name = profileData.company_name;
+    if (profileData.phone !== undefined) safeUpdate.phone = profileData.phone;
+    if (profileData.distributor_address !== undefined) safeUpdate.distributor_address = profileData.distributor_address;
+    if (profileData.gstin !== undefined) safeUpdate.gstin = profileData.gstin;
+
     const { data, error } = await supabase
       .from('profiles')
-      .update({
-        ...profileData,
-        updated_at: new Date().toISOString(),
-      })
+      .update(safeUpdate)
       .eq('id', user.id)
       .select()
       .single();

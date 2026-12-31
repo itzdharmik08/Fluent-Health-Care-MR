@@ -2,12 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMedicines, SortOption, PriceFilter, SeviorSubCategory } from '../hooks/useMedicines';
 import { useDoctors } from '../hooks/useDoctors';
+import { useAuth } from '../hooks/useAuth';
+import { useCatalogPdf } from '../hooks/useCatalogPdf';
 import { MedicineCard } from '../components/medicines/MedicineCard';
 import { MedicineTableView } from '../components/medicines/MedicineTableView';
 import { MedicineFormModal } from '../components/medicines/MedicineFormModal';
 import { QuickPriceModal } from '../components/medicines/QuickPriceModal';
 import { RateHistoryModal } from '../components/medicines/RateHistoryModal';
 import { DoctorRateModal } from '../components/medicines/DoctorRateModal';
+import { SendCatalogModal } from '../components/catalog/SendCatalogModal';
 import { Medicine } from '../types/medicine';
 import { formatINR } from '../lib/formatters';
 import {
@@ -26,6 +29,7 @@ import {
   Filter,
   CheckCircle2,
   PackageOpen,
+  Send,
 } from 'lucide-react';
 
 export const Medicines: React.FC = () => {
@@ -56,6 +60,8 @@ export const Medicines: React.FC = () => {
   } = useMedicines();
 
   const { doctors } = useDoctors();
+  const { profile } = useAuth();
+  const { hasCatalog } = useCatalogPdf();
 
   // Modals state
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -63,6 +69,7 @@ export const Medicines: React.FC = () => {
   const [quickPriceMedicine, setQuickPriceMedicine] = useState<Medicine | null>(null);
   const [historyMedicine, setHistoryMedicine] = useState<Medicine | null>(null);
   const [doctorRateMedicine, setDoctorRateMedicine] = useState<Medicine | null>(null);
+  const [sendCatalogOpen, setSendCatalogOpen] = useState(false);
 
   // View mode: 'grid' | 'table'
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
@@ -196,6 +203,15 @@ export const Medicines: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setSendCatalogOpen(true)}
+            className="flex items-center gap-1.5 rounded-xl bg-green-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-green-700 shadow-sm transition-all"
+            title={hasCatalog ? 'Send saved Catalog PDF to a Doctor via WhatsApp' : 'Upload Catalog PDF once & send via WhatsApp'}
+          >
+            <Send className="h-4 w-4" />
+            <span>Send Catalog PDF</span>
+          </button>
           <button
             onClick={handleOpenAdd}
             className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 shadow-sm transition-all"
@@ -613,6 +629,16 @@ export const Medicines: React.FC = () => {
           onSuccess={refetch}
         />
       )}
+
+      {/* Send Catalog PDF Modal */}
+      <SendCatalogModal
+        isOpen={sendCatalogOpen}
+        mode="pick_doctor"
+        doctors={doctors}
+        companyName={profile?.company_name}
+        onClose={() => setSendCatalogOpen(false)}
+        onNotify={showToast}
+      />
     </div>
   );
 };

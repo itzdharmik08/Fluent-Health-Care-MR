@@ -6,7 +6,8 @@ export const searchService = {
    * Perform global search across Doctors, Medicines, and Orders
    */
   async searchAll(query: string): Promise<SearchResultItem[]> {
-    const cleanQuery = query.trim();
+    // Strip PostgREST filter operators/delimiters to prevent .or() filter injection
+    const cleanQuery = query.trim().replace(/[,().%\\*]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!cleanQuery) return [];
 
     const results: SearchResultItem[] = [];

@@ -1,12 +1,14 @@
 import React from 'react';
 import { Doctor } from '../../types/doctor';
-import { Building2, Phone, PhoneCall, MapPin, Edit, Trash2, Tag } from 'lucide-react';
+import { Building2, Phone, PhoneCall, MapPin, Edit, Trash2, Tag, Send } from 'lucide-react';
 
 interface DoctorCardProps {
   doctor: Doctor;
   onEdit: (doctor: Doctor) => void;
   onDelete: (id: string) => void;
   onManageRates: (doctor: Doctor) => void;
+  onSendCatalog?: (doctor: Doctor) => void;
+  hasCatalog?: boolean;
 }
 
 export const DoctorCard: React.FC<DoctorCardProps> = ({
@@ -14,6 +16,8 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
   onEdit,
   onDelete,
   onManageRates,
+  onSendCatalog,
+  hasCatalog = false,
 }) => {
   const cleanPhone = doctor.phone ? doctor.phone.replace(/[^0-9+]/g, '') : '';
 
@@ -83,6 +87,22 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
               <PhoneCall className="h-3.5 w-3.5 text-emerald-600" />
               <span>Call</span>
             </a>
+          )}
+
+          {onSendCatalog && (
+            <button
+              type="button"
+              onClick={() => onSendCatalog(doctor)}
+              className="flex items-center gap-1.5 rounded-lg bg-green-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-green-700 transition-all shadow-xs"
+              title={
+                hasCatalog
+                  ? `Send Catalog PDF to ${doctor.doctor_name} via WhatsApp`
+                  : 'Upload Catalog PDF once & send via WhatsApp'
+              }
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>Send Catalog</span>
+            </button>
           )}
         </div>
 

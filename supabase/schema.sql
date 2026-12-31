@@ -208,6 +208,14 @@ CREATE POLICY "Users can view order items" ON public.order_items
 CREATE POLICY "Users can insert order items" ON public.order_items 
     FOR INSERT WITH CHECK (EXISTS (SELECT 1 FROM public.orders WHERE orders.id = order_items.order_id AND orders.user_id = auth.uid()));
 
+DROP POLICY IF EXISTS "Users can update order items" ON public.order_items;
+CREATE POLICY "Users can update order items" ON public.order_items
+    FOR UPDATE USING (EXISTS (SELECT 1 FROM public.orders WHERE orders.id = order_items.order_id AND orders.user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "Users can delete order items" ON public.order_items;
+CREATE POLICY "Users can delete order items" ON public.order_items
+    FOR DELETE USING (EXISTS (SELECT 1 FROM public.orders WHERE orders.id = order_items.order_id AND orders.user_id = auth.uid()));
+
 -- ============================================================================
 -- AUTOMATIC PROFILE TRIGGER ON SIGNUP
 -- ============================================================================
@@ -284,4 +292,44 @@ CREATE POLICY "Users can view their backups" ON public.system_backups FOR SELECT
 CREATE POLICY "Users can insert their backups" ON public.system_backups FOR INSERT WITH CHECK (auth.uid() = user_id);
 CREATE POLICY "Users can update their backups" ON public.system_backups FOR UPDATE USING (auth.uid() = user_id);
 CREATE POLICY "Users can delete their backups" ON public.system_backups FOR DELETE USING (auth.uid() = user_id);
+
+-- ============================================================================
+-- 9. OPTIONAL: SUPABASE STORAGE BUCKET FOR PUBLIC CATALOG PDF LINKS
+-- ============================================================================
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('catalogs', 'catalogs', true)
+ON CONFLICT (id) DO NOTHING;
+
+DROP POLICY IF EXISTS "Public Access to Catalogs" ON storage.objects;
+CREATE POLICY "Public Access to Catalogs"
+ON storage.objects FOR SELECT
+USING (bucket_id = 'catalogs');
+
+DROP POLICY IF EXISTS "Authenticated Users can upload Catalogs" ON storage.objects;
+CREATE POLICY "Authenticated Users can upload Catalogs"
+ON storage.objects FOR INSERT
+WITH CHECK (
+    bucket_id = 'catalogs'
+    AND auth.role() = 'authenticated'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+);
+
+DROP POLICY IF EXISTS "Authenticated Users can update Catalogs" ON storage.objects;
+CREATE POLICY "Authenticated Users can update Catalogs"
+ON storage.objects FOR UPDATE
+USING (
+    bucket_id = 'catalogs'
+    AND auth.role() = 'authenticated'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+);
+
+DROP POLICY IF EXISTS "Authenticated Users can delete Catalogs" ON storage.objects;
+CREATE POLICY "Authenticated Users can delete Catalogs"
+ON storage.objects FOR DELETE
+USING (
+    bucket_id = 'catalogs'
+    AND auth.role() = 'authenticated'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+);
+
 

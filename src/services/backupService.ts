@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { supabase } from '../lib/supabase';
 import { authService } from './authService';
 import { backupDb } from '../lib/backupDb';
@@ -8,6 +9,35 @@ import {
   FullBackupFile,
   RestoreResult,
 } from '../types/backup';
+
+const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
+
+const backupDataPayloadSchema = z.object({
+  profile: z.record(z.unknown()).nullable().optional(),
+  doctors: z.array(z.record(z.unknown())).default([]),
+  doctorRates: z.array(z.record(z.unknown())).default([]),
+  medicines: z.array(z.record(z.unknown())).default([]),
+  priceHistory: z.array(z.record(z.unknown())).default([]),
+  orders: z.array(z.record(z.unknown())).default([]),
+  orderItems: z.array(z.record(z.unknown())).default([]),
+  settings: z
+    .object({
+      whatsapp_dispatch_number: z.string().max(30).optional(),
+      whatsapp_target_type: z.enum(['configured', 'doctor']).optional(),
+    })
+    .passthrough()
+    .optional(),
+});
+
+const fullBackupSchema = z.object({
+  schemaVersion: z.string().optional(),
+  id: z.string().min(1).optional(),
+  type: z.enum(['auto_midnight', 'manual', 'emergency']).optional(),
+  label: z.string().optional(),
+  timestamp: z.string().optional(),
+  metadata: z.record(z.unknown()).optional(),
+  data: backupDataPayloadSchema,
+});
 
 const CONFIG_STORAGE_KEY = 'apex_mr_backup_config';
 
@@ -539,12 +569,13 @@ export const backupService = {
       restoredCounts.orderItems = cleanItems.length;
     }
 
-    // 7. Restore local settings
+    // 7. Restore local settings safely
     if (data.settings) {
       if (typeof data.settings.whatsapp_dispatch_number === 'string') {
-        localStorage.setItem('mr_whatsapp_dispatch_number', data.settings.whatsapp_dispatch_number);
+        const cleanNum = data.settings.whatsapp_dispatch_number.replace(/[^0-9+]/g, '').slice(0, 20);
+        localStorage.setItem('mr_whatsapp_dispatch_number', cleanNum);
       }
-      if (typeof data.settings.whatsapp_target_type === 'string') {
+      if (data.settings.whatsapp_target_type === 'configured' || data.settings.whatsapp_target_type === 'doctor') {
         localStorage.setItem('mr_whatsapp_target_type', data.settings.whatsapp_target_type);
       }
     }
@@ -557,9 +588,13 @@ export const backupService = {
   },
 
   /**
-   * Parse an uploaded JSON backup file
+   * Parse and validate an uploaded JSON backup file
    */
   async parseBackupFile(file: File): Promise<FullBackupFile> {
+    if (file.size > MAX_BACKUP_FILE_BYTES) {
+      throw new Error('Backup file exceeds 25 MB limit.');
+    }
+
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -568,21 +603,39 @@ export const backupService = {
           const parsed = JSON.parse(raw);
 
           // Verify essentials
-          if (!parsed || (!parsed.data && !parsed.doctors && !parsed.medicines)) {
+          if (!parsed || typeof parsed !== 'object' || (!parsed.data && !parsed.doctors && !parsed.medicines)) {
             return reject(new Error('Invalid backup file: Not a recognized Apex MR backup JSON structure.'));
           }
 
-          // If file is structured with top-level data, normalize to FullBackupFile
+          // If file is structured with top-level data, validate & normalize to FullBackupFile
           if (parsed.data) {
+            const validated = fullBackupSchema.safeParse(parsed);
+            if (!validated.success) {
+              return reject(new Error('Invalid backup file schema: malformed data payload.'));
+            }
             resolve(parsed as FullBackupFile);
           } else {
+            const validatedData = backupDataPayloadSchema.safeParse({
+              profile: parsed.profile ?? null,
+              doctors: parsed.doctors ?? [],
+              doctorRates: parsed.doctorRates ?? [],
+              medicines: parsed.medicines ?? [],
+              priceHistory: parsed.priceHistory ?? [],
+              orders: parsed.orders ?? [],
+              orderItems: parsed.orderItems ?? [],
+              settings: parsed.settings ?? {},
+            });
+            if (!validatedData.success) {
+              return reject(new Error('Invalid backup file schema: malformed legacy backup payload.'));
+            }
+
             // Older or flat export format normalization
             const normalized: FullBackupFile = {
               schemaVersion: '1.0',
               id: `imported_${Date.now()}`,
               type: 'manual',
               label: file.name.replace('.json', ''),
-              timestamp: parsed.timestamp || new Date().toISOString(),
+              timestamp: typeof parsed.timestamp === 'string' ? parsed.timestamp : new Date().toISOString(),
               metadata: parsed.metadata || {
                 appName: 'Apex MR Management System',
                 appVersion: '2.0.0',

@@ -20,6 +20,13 @@ export const ImportMedicines: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const MAX_IMPORT_BYTES = 10 * 1024 * 1024; // 10 MB
+    if (file.size > MAX_IMPORT_BYTES) {
+      setErrorMsg('File exceeds 10 MB import limit. Please upload a smaller catalog file.');
+      if (e.target) e.target.value = '';
+      return;
+    }
+
     setIsProcessing(true);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -28,6 +35,9 @@ export const ImportMedicines: React.FC = () => {
       if (file.name.toLowerCase().endsWith('.json')) {
         const text = await file.text();
         const json = JSON.parse(text);
+        if (!json || typeof json !== 'object') {
+          throw new Error('Invalid JSON structure: expected an object or array of medicine records.');
+        }
         const extracted = extractMedicinesFromJSON(json);
         setPreviews(extracted);
       } else {

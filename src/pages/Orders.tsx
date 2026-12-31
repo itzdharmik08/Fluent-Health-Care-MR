@@ -216,7 +216,7 @@ export const Orders: React.FC = () => {
       ? `https://wa.me/${finalPhone}?text=${encodeURIComponent(text)}`
       : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleWhatsAppShare = (order: Order) => {
@@ -306,7 +306,7 @@ export const Orders: React.FC = () => {
       ? `https://wa.me/${targetPhone}?text=${encodeURIComponent(message)}`
       : `https://wa.me/?text=${encodeURIComponent(message)}`;
 
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   // Delete Order confirmation action
